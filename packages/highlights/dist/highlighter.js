@@ -6,6 +6,7 @@ const enc = new TextEncoder();
 const dec = new TextDecoder("utf-8", { ignoreBOM: true });
 const pageSize = 65536;
 const themePtr = 64;
+const inputPtr = 81920;
 const idClassRegex = [/^\p{ID_Start}$/u, /^[\u200C\u200D\p{ID_Continue}]$/u];
 let idClassCache;
 /**
@@ -54,18 +55,18 @@ var HighlightsHighlighter = class {
 	writeInput(input, offset = 0) {
 		if (typeof input === "string") {
 			this.#growMemoryIfNeeded(offset + input.length + 96);
-			let { read, written } = enc.encodeInto(input, this.buffer.subarray(pageSize + offset, this.buffer.length - 96));
+			let { read, written } = enc.encodeInto(input, this.buffer.subarray(inputPtr + offset, this.buffer.length - 96));
 			if (read < input.length) {
 				const rest = input.slice(read);
 				this.#growMemoryIfNeeded(offset + written + rest.length * 3 + 96);
-				written += enc.encodeInto(rest, this.buffer.subarray(pageSize + offset + written, this.buffer.length - 96)).written;
+				written += enc.encodeInto(rest, this.buffer.subarray(inputPtr + offset + written, this.buffer.length - 96)).written;
 			}
 			return written;
 		}
 		if (input instanceof ArrayBuffer) input = new Uint8Array(input);
 		if (!(input instanceof Uint8Array)) throw new TypeError("input must be a string, Uint8Array, or ArrayBuffer");
 		this.#growMemoryIfNeeded(offset + input.length + 96);
-		this.buffer.set(input, pageSize + offset);
+		this.buffer.set(input, inputPtr + offset);
 		return input.length;
 	}
 	/**
@@ -77,7 +78,7 @@ var HighlightsHighlighter = class {
 		this.dv.setUint8(0, langId);
 		this.dv.setUint8(1, mode);
 		this.dv.setUint32(2, inputLength, true);
-		this.buffer[pageSize + inputLength] = 0;
+		this.buffer[inputPtr + inputLength] = 0;
 		try {
 			if (reset === void 0) this.#highlight();
 			else this.#highlightStream(reset);
@@ -112,7 +113,7 @@ var HighlightsHighlighter = class {
 		const inputLength = this.writeInput(input);
 		if (blob !== void 0) {
 			this.#growMemoryIfNeeded(inputLength + blob.length + 96);
-			const blobPtr = pageSize + inputLength + 47 & -16;
+			const blobPtr = inputPtr + inputLength + 47 & -16;
 			this.buffer.set(blob, blobPtr);
 			this.dv.setUint32(14, blobPtr, true);
 			this.dv.setUint32(18, blob.length, true);
@@ -123,7 +124,7 @@ var HighlightsHighlighter = class {
 			}
 			const bytes = this.#htmlPrefixBytes;
 			this.#growMemoryIfNeeded(inputLength + bytes.length + 96);
-			const prefixPtr = pageSize + inputLength + 47 & -16;
+			const prefixPtr = inputPtr + inputLength + 47 & -16;
 			this.buffer.set(bytes, prefixPtr);
 			this.dv.setUint32(14, prefixPtr, true);
 			this.dv.setUint32(18, bytes.length, true);
@@ -164,7 +165,7 @@ var HighlightsHighlighter = class {
 	}
 	/** Grow the wasm linear memory if needed. */
 	#growMemoryIfNeeded(len) {
-		const neededPages = 1 + Math.ceil(len / pageSize);
+		const neededPages = Math.ceil((inputPtr + len) / pageSize);
 		if (neededPages > this.pageN) {
 			this.memory.grow(neededPages - this.pageN);
 			this.bindMemory();
@@ -403,6 +404,6 @@ var StreamTokenizer = class extends TransformStream {
 		return lines;
 	}
 };
-export { HighlightsHighlighter, LANGS, StreamTokenizer, assertWasmModule, codeToHtml, codeToTokens, createHighlighter, init, isSupportedLanguage, langIdOf };
+export { HighlightsHighlighter, LANGS, StreamTokenizer, assertWasmModule, codeToHtml, codeToTokens, createHighlighter, init, inputPtr, isSupportedLanguage, langIdOf };
 
 //# sourceMappingURL=highlighter.js.map
