@@ -1,6 +1,5 @@
 import { Lang } from "./languages.js";
 import { CodeToHtmlOptions, CodeToTokensOptions, Highlighter, ThemedToken, TokensResult } from "./index.js";
-declare const inputPtr = 81920;
 /**
  * Language names and Wasm IDs, sorted by ID and then name.
  */
@@ -85,5 +84,5 @@ declare class StreamTokenizer extends TransformStream<Uint8Array, ThemedToken[]>
   /** Release the Wasm instance and discard buffered input; later calls throw. */
   dispose(): void;
 }
-export { HighlightsHighlighter, LANGS, StreamTokenizer, assertWasmModule, codeToHtml, codeToTokens, createHighlighter, init, inputPtr, isSupportedLanguage, langIdOf };
+export { HighlightsHighlighter, LANGS, StreamTokenizer, assertWasmModule, codeToHtml, codeToTokens, createHighlighter, init, isSupportedLanguage, langIdOf };
 //# sourceMappingURL=highlighter.d.ts.map

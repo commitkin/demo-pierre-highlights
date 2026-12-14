@@ -49,11 +49,6 @@
     (call $lexEmitLeadingContinuation)
     (block $done
       (loop $next
-        ;; token tails: $valueTok leaves an operand, $opTok expects one, and
-        ;; $tok emits [$lhs,$ptr) as $hl
-        (block $tok
-        (block $opTok
-        (block $valueTok
         (local.set $gap (global.get $ptr))
         (call $scanWhitespace)
         (if (call $lexGapHasBreak (local.get $gap) (global.get $ptr))
@@ -74,8 +69,8 @@
             (if (i32.eq (local.get $c) (i32.const 92))
               (then
                 (global.set $ptr (i32.add (local.get $lhs) (i32.const 1)))
-                (local.set $hl (enum.get $Token.punctuation.special))
-                (br $tok)))
+                (call $emitTok (enum.get $Token.punctuation.special) (local.get $lhs) (global.get $ptr))
+                (br $next)))
             (local.set $st (i32.const 0))
             (local.set $fn (i32.const 0))
             (local.set $multi (i32.const 0))))
@@ -100,10 +95,10 @@
         (global.set $ptr (i32.add (local.get $lhs) (i32.const 1)))
         (if (i32.and (i32.eq (local.get $c) (i32.const "|")) (i32.ne (local.get $c2) (i32.const "|")))
           (then
+            (call $emitTok (enum.get $Token.punctuation.delimiter) (local.get $lhs) (global.get $ptr))
             (local.set $st (i32.const 0))
             (local.set $multi (i32.const 0))
-            (local.set $hl (enum.get $Token.punctuation.delimiter))
-            (br $tok)))
+            (br $next)))
         (if (i32.eq (local.get $c) (i32.const "<"))
           (then
             (call $scanIdentRun (i32.const "-"))
@@ -112,8 +107,8 @@
                   (i32.eq (call $templateByte (global.get $ptr)) (i32.const ">")))
               (then
                 (global.set $ptr (i32.add (global.get $ptr) (i32.const 1)))
-                (local.set $hl (enum.get $Token.constant.builtin))
-                (br $tok)))
+                (call $emitTok (enum.get $Token.constant.builtin) (local.get $lhs) (global.get $ptr))
+                (br $next)))
             (global.set $ptr (i32.add (local.get $lhs) (i32.const 1)))))
         (if (i32.eq (local.get $st) (i32.const 3))
           (then
@@ -124,8 +119,8 @@
                 (br_if $rawDone (i32.or (i32.eq (local.get $v) (i32.const "<")) (i32.eq (local.get $v) (i32.const "|"))))
                 (global.set $ptr (i32.add (global.get $ptr) (i32.const 1)))
                 (br $raw)))
-            (local.set $hl (enum.get $Token.none))
-            (br $tok)))
+            (call $emitTok (enum.get $Token.none) (local.get $lhs) (global.get $ptr))
+            (br $next)))
         (if (i32.eq (local.get $c) (i32.const 39))
           (then
             (global.set $ptr (local.get $lhs))
@@ -134,10 +129,9 @@
               (then (local.set $st (i32.const 2))))
             (br $next)))
         (local.set $hl (enum.get $Token.none))
-        (local.set $v (call $lexIsIdentStart (local.get $c2)))
         (if (i32.ne (local.get $st) (i32.const 2))
           (then
-            (if (i32.and (i32.eq (local.get $c) (i32.const "&")) (local.get $v))
+            (if (i32.and (i32.eq (local.get $c) (i32.const "&")) (call $lexIsIdentStart (local.get $c2)))
               (then
                 (call $scanIdentRun (i32.const ":"))
                 (local.set $hl (enum.get $Token.property))))
@@ -147,11 +141,16 @@
               (then
                 (global.set $ptr (call $utf8SpanEnd (i32.add (local.get $lhs) (i32.const 2)) (global.get $end)))
                 (local.set $hl (enum.get $Token.variable.special))))))
-        (if (i32.and (i32.eq (local.get $c) (i32.const "$")) (local.get $v))
+        (if (i32.and (i32.eq (local.get $c) (i32.const "$")) (call $lexIsIdentStart (local.get $c2)))
           (then
             (call $scanIdentRun (i32.const "_"))
             (local.set $hl (enum.get $Token.variable.special))))
-        (br_if $valueTok (local.get $hl))
+        (if (local.get $hl)
+          (then
+            (call $emitTok (local.get $hl) (local.get $lhs) (global.get $ptr))
+            (if (i32.lt_u (local.get $st) (i32.const 3))
+              (then (local.set $st (i32.const 2))))
+            (br $next)))
         (if (i32.and (call $lexIsIdentStart (local.get $c)) (i32.ne (local.get $c) (i32.const "$")))
           (then
             ;; bit n of the mask is the scope letter `a` + n
@@ -244,23 +243,25 @@
           (then
             (global.set $ptr (local.get $lhs))
             (call $lexScanNumber)
+            (call $emitTok (enum.get $Token.number) (local.get $lhs) (global.get $ptr))
             (if (i32.lt_u (i32.sub (local.get $st) (i32.const 1)) (i32.const 2))
               (then (local.set $st (i32.const 2))))
-            (local.set $hl (enum.get $Token.number))
-            (br $tok)))
+            (br $next)))
         (if (byteset.get "()[]{}" (local.get $c))
           (then
-            (local.set $hl (enum.get $Token.punctuation.bracket))
+            (call $emitTok (enum.get $Token.punctuation.bracket) (local.get $lhs) (global.get $ptr))
             (if (i32.lt_u (local.get $st) (i32.const 3))
               (then
                 (local.set $st (select (i32.const 2) (i32.const 1) (byteset.get ")]" (local.get $c))))))
             (if (i32.and (i32.eq (local.get $c) (i32.const ")")) (i32.eq (local.get $fn) (i32.const 2)))
               (then (local.set $fn (i32.const 0))))
-            (br $tok)))
+            (br $next)))
         (if (i32.eq (local.get $c) (i32.const ","))
           (then
-            (local.set $hl (enum.get $Token.punctuation.delimiter))
-            (br $opTok)))
+            (call $emitTok (enum.get $Token.punctuation.delimiter) (local.get $lhs) (global.get $ptr))
+            (if (i32.lt_u (i32.sub (local.get $st) (i32.const 1)) (i32.const 2))
+              (then (local.set $st (i32.const 1))))
+            (br $next)))
         ;; an option value runs to the next blank that no backslash escapes
         (if (i32.and
               (i32.eq (local.get $st) (i32.const 4))
@@ -286,12 +287,12 @@
                         (global.set $ptr
                           (call $utf8SpanEnd (i32.add (global.get $ptr) (i32.const 1)) (global.get $end)))))))
                 (br $value)))
-            (local.set $hl
-              (select
-                (enum.get $Token.number)
-                (enum.get $Token.none)
-                (call $lexIsDigit (call $templateByte (local.get $lhs)))))
-            (br $tok)))
+            (local.set $v (call $templateByte (local.get $lhs)))
+            (call $emitTok
+              (select (enum.get $Token.number) (enum.get $Token.none) (call $lexIsDigit (local.get $v)))
+              (local.get $lhs)
+              (global.get $ptr))
+            (br $next)))
         (if (i32.or
               (i32.eq (local.get $c) (i32.const "."))
               (i32.and
@@ -310,16 +311,11 @@
                         (i32.ne (local.get $v) (i32.const "@"))))))
                 (global.set $ptr (i32.add (global.get $ptr) (i32.const 1)))
                 (br $op)))
-            (local.set $hl (enum.get $Token.operator))
-            (br $opTok)))
+            (call $emitTok (enum.get $Token.operator) (local.get $lhs) (global.get $ptr))
+            (if (i32.lt_u (i32.sub (local.get $st) (i32.const 1)) (i32.const 2))
+              (then (local.set $st (i32.const 1))))
+            (br $next)))
         (global.set $ptr (call $utf8SpanEnd (global.get $ptr) (global.get $end)))
-        (local.set $hl (enum.get $Token.none))
-        (br $tok))
-        (if (i32.lt_u (local.get $st) (i32.const 3))
-          (then (local.set $st (i32.const 2))))
-        (br $tok))
-        (if (i32.lt_u (i32.sub (local.get $st) (i32.const 1)) (i32.const 2))
-          (then (local.set $st (i32.const 1)))))
-        (call $emitTok (local.get $hl) (local.get $lhs) (global.get $ptr))
+        (call $emitTok (enum.get $Token.none) (local.get $lhs) (global.get $ptr))
         (br $next))))
 )
